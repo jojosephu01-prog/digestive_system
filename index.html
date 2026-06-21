@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Пищеварительная Система</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            overflow: hidden;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: #1a1a1a;
+            color: #fff;
+        }
+        /* Контейнер для 3D сцены */
+        #canvas-container {
+            width: 100vw;
+            height: 100vh;
+            display: block;
+        }
+        /* Правая информационная панель */
+        #info-panel {
+            position: absolute;
+            top: 20px;
+            right: -400px; /* Спрятана по умолчанию */
+            width: 360px;
+            height: calc(100% - 40px);
+            background: rgba(30, 30, 30, 0.85);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: -5px 0 25px rgba(0,0,0,0.5);
+            transition: right 0.4s ease;
+            overflow-y: auto;
+            z-index: 10;
+        }
+        #info-panel.active {
+            right: 20px; /* Выезжает при клике */
+        }
+        .close-btn {
+            position: absolute;
+            top: 15px;
+            right: 15px;
+            background: none;
+            border: none;
+            color: #aaa;
+            font-size: 20px;
+            cursor: pointer;
+        }
+        .close-btn:hover { color: #fff; }
+        #organ-title {
+            font-size: 24px;
+            margin-bottom: 15px;
+            color: #00ffcc;
+            border-bottom: 2px solid #00ffcc;
+            padding-bottom: 5px;
+        }
+        #organ-gif {
+            width: 100%;       /* Растягивает гифку на всю ширину панели */
+            height: auto;      /* Сохраняет пропорции анимации */
+            border-radius: 8px;/* Красивые скругленные углы */
+            margin: 15px 0;    /* Отступы сверху и снизу, чтобы текст не прилипал */
+        }
+        #organ-desc {
+            font-size: 16px;
+            line-height: 1.6;
+            color: #ddd;
+        }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+</head>
+<body>
+
+    <div id="canvas-container"></div>
+
+    <div id="info-panel">
+        <button class="close-btn" onclick="closePanel()">&times;</button>
+        <h2 id="organ-title">Название органа</h2>
+        <img id="organ-gif" src="" alt="Анимация процесса">
+        <p id="organ-desc">Описание появится здесь...</p>
+    </div>
+
+    <script>
+        // База данных об органах (названия ID должны совпадать с именами объектов в 3D модели)
+        const organsData = {
+            "Object_2": {
+                title: "Система желчных протоков",
+                gif: "https://media.giphy.com/media/w1kbpTfdKVFHDVRoPN/giphy.gif", // Замените на свои гифки
+                desc: "Сеть каналов, регулирующая сбор желчи из печени, её хранение в желчном пузыре и синхронный выброс в кишечник для расщепления жиров.."
+            },
+            "Object_3": {
+                title: "Толстый кишечник",
+                gif: "https://media.giphy.com/media/kmqzwhXtaGg7u/giphy.gif", // Замените на свои гифки
+                desc: "Конечный отдел пищеварительного тракта, отвечающий за всасывание воды, эвакуацию отходов и питание триллионов полезных бактерий микробиома.."
+            },
+            "Object_4": {
+                title: "Желчный пузырь",
+                gif: "https://media.giphy.com/media/mtjJJw5Wcos19HUgeP/giphy.gif", // Замените на свои гифки
+                desc: "Овальный зеленый мешочек прилегает к нижней поверхности печени и хранит желчь «до востребования», когда в организм поступает жирная пища."
+            },
+            "Object_5": {
+                title: "Печень",
+                gif: "https://media.giphy.com/media/n7jtr5GlrezKwH23W8/giphy.gif", // Замените на свои гифки
+                desc: "Крупнейшая железа-фильтр, которая очищает кровь от токсинов через воротную вену, управляет метаболизмом и непрерывно вырабатывает желчь.."
+            },
+            "Object_6": {
+                title: "Тонкий кишечник",
+                gif: "https://media.giphy.com/media/htdJXXUBuz20aUoB6P/giphy.gif", // Замените на свои гифки
+                desc: "Главный отдел ЖКТ, где за счет миллионов микроскопических ворсинок завершается расщепление пищи и происходит всасывание питательных веществ в кровь.."
+            },
+            "Object_7": {
+                title: "Желудок",
+                gif: "https://media.giphy.com/media/d3LGnEmdtaNDMqUU/giphy.gif", // Замените на свои гифки
+                desc: "Орган, который хранит пищу, смешивает её с желудочным соком и начинает процесс её переваривания."
+            },
+            "Object_8": {
+                title: "Язык",
+                gif: "https://media.giphy.com/media/3pZaoQNdxxFEWYew6b/giphy.gif", // Замените на свои гифки
+                desc: "Мышечный орган, который анализирует вкус рецепторами, измельчает пищу и формирует пищевой комок для глотания.."
+            },
+            "Object_9": {
+                title: "Серповидная связка",
+                gif: "https://media.giphy.com/media/hvlUIIhaB66xP19UsB/giphy.gif",
+                desc: "Складка брюшины, которая механически фиксирует печень к брюшной стенке и диафрагме, разделяя её на правую и левую доли.."
+            }
+            // Добавьте остальные органы сюда
+        };
+
+        let scene, camera, renderer, controls, loader;
+        let selectedObject = null;
+        const raycaster = new THREE.Raycaster();
+        const mouse = new THREE.Vector2();
+
+        init();
+        animate();
+
+        function init() {
+            const container = document.getElementById('canvas-container');
+
+            // 1. Сцена
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x111111);
+
+            // 2. Камера
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 100);
+            camera.position.set(0, 0, 5);
+
+            // 3. Рендерер
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.setPixelRatio(window.devicePixelRatio);
+            container.appendChild(renderer.domElement);
+
+            // 4. Освещение
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.6);
+            scene.add(ambientLight);
+
+            const dirLight1 = new THREE.DirectionalLight(0xffffff, 0.8);
+            dirLight1.position.set(5, 10, 7);
+            scene.add(dirLight1);
+
+            const dirLight2 = new THREE.DirectionalLight(0x00ffcc, 0.3); // Легкая неоновая подсветка сзади
+            dirLight2.position.set(-5, -5, -5);
+            scene.add(dirLight2);
+
+            // 5. Управление мышью (Вращение зажатием ЛКМ)
+            controls = new THREE.OrbitControls(camera, renderer.domElement);
+            controls.enableDamping = true;
+            controls.dampingFactor = 0.05;
+            controls.maxPolarAngle = Math.PI; // Позволяет крутить во все стороны
+
+// 6. Загрузка 3D модели
+            loader = new THREE.GLTFLoader();
+            loader.load('models/scene.gltf', function (gltf) {
+                const model = gltf.scene;
+
+                // --- УМНАЯ НАСТРОЙКА МАСШТАБА И ЦЕНТРА ---
+                const box = new THREE.Box3().setFromObject(model);
+                const size = box.getSize(new THREE.Vector3()).length();
+                const center = box.getCenter(new THREE.Vector3());
+
+                // Сбрасываем центр модели строго в (0, 0, 0)
+                model.position.x += (model.position.x - center.x);
+                model.position.y += (model.position.y - center.y);
+                model.position.z += (model.position.z - center.z);
+
+                // Корректируем обзор камеры, чтобы модель не обрезалась
+                camera.near = size / 100;
+                camera.far = size * 100;
+                camera.updateProjectionMatrix();
+
+                // Отодвигаем камеру в зависимости от реального размера модели
+                camera.position.set(0, 0, size * 1.5);
+                controls.maxDistance = size * 10;
+                controls.target.copy(new THREE.Vector3(0, 0, 0));
+                // -----------------------------------------
+
+                // Перебираем объекты модели и выводим их реальные имена в консоль
+                model.traverse((child) => {
+                    if (child.isMesh) {
+                        console.log("Успешно загружен объект:", child.name);
+                    }
+                });
+
+                scene.add(model);
+                console.log("Модель полностью добавлена на сцену!");
+                
+            }, undefined, function (error) {
+                console.error('Ошибка внутри загрузчика:', error);
+            });
+
+            // Слушатели событий
+            window.addEventListener('resize', onWindowResize);
+            window.addEventListener('click', onPointerDown);
+        }
+
+        // Логика клика (Raycasting)
+        function onPointerDown(event) {
+            // Игнорируем клик, если пользователь кликнул на саму панель описания
+            if (event.clientX > window.innerWidth - 400 && document.getElementById('info-panel').classList.contains('active')) return;
+
+            // Переводим координаты клика мыши в пространство 3D сцены
+            mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+
+            raycaster.setFromCamera(mouse, camera);
+            // Проверяем пересечение луча с объектами в сцене
+            const intersects = raycaster.intersectObjects(scene.children, true);
+
+            if (intersects.length > 0) {
+                const hitObject = intersects[0].object;
+                
+                // Если кликнули по новому органу
+                if (organsData[hitObject.name]) {
+                    selectOrgan(hitObject);
+                }
+            }
+        }
+
+        function selectOrgan(object) {
+            // Сбрасываем свечение с предыдущего объекта, если он был
+            if (selectedObject && selectedObject.material.emissive) {
+                selectedObject.material.emissive.setHex(0x000000);
+            }
+
+            selectedObject = object;
+
+            // Делаем белое тонкое светящееся окаймление (через Emissive цвет материала)
+            if (selectedObject.material) {
+                // Гарантируем, что у материала есть свойство emissive (самосвечение)
+                selectedObject.material.emissive = new THREE.Color(0xffffff);
+                selectedObject.material.emissiveIntensity = 0.6; // Интенсивность свечения
+            }
+
+            // Заполняем и открываем панель
+            const data = organsData[object.name];
+            document.getElementById('organ-title').innerText = data.title;
+            document.getElementById('organ-desc').innerText = data.desc;
+            
+            const gifElem = document.getElementById('organ-gif');
+            if(data.gif) {
+                gifElem.src = data.gif;
+                gifElem.style.display = 'block';
+            } else {
+                gifElem.style.display = 'none';
+            }
+
+            document.getElementById('info-panel').classList.add('active');
+        }
+
+        function closePanel() {
+            document.getElementById('info-panel').classList.remove('active');
+            if (selectedObject && selectedObject.material.emissive) {
+                selectedObject.material.emissive.setHex(0x000000);
+            }
+            selectedObject = null;
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+            controls.update(); // Нужно для плавности вращения (damping)
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
